@@ -1,0 +1,1047 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSV checker | Levi Ford</title>
+<meta name="description" content="Drop in a CSV, get a quality report, fix issues in one click, query with DuckDB SQL, and export clean CSV or Parquet. Runs entirely in your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171a1d'/%3E%3Crect x='6' y='6' width='9' height='20' rx='2' fill='%23efeae1'/%3E%3Crect x='17' y='6' width='9' height='9' rx='2' fill='%23d49b4b'/%3E%3Crect x='17' y='17' width='9' height='9' rx='2' fill='%237fb08a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #171a1d;
+    --bg-top: #1e2328;
+    --surface: #20252a;
+    --surface-raised: #272d33;
+    --well: #131619;
+    --ink: #efeae1;
+    --muted: #9da4ab;
+    --border: rgba(239, 234, 225, 0.08);
+    --border-strong: rgba(239, 234, 225, 0.16);
+    --lip: inset 0 1px 0 rgba(255, 252, 245, 0.07);
+    --shadow-sm: 0 2px 10px -3px rgba(6, 9, 12, 0.5);
+    --shadow-md: 0 18px 42px -14px rgba(6, 9, 12, 0.7);
+    --accent: #5e94f2;
+    --accent-ink: #0c131f;
+    --accent-hover: #73a3f5;
+    --sage: #6cc28e;
+    --flag-bg: rgba(224, 164, 72, 0.18);
+    --flag-ink: #f3d7a8;
+    --err: #e8738b;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color-scheme: dark;
+  }
+
+  html[data-patch="ochre"] { --accent: #e0a448; --accent-ink: #1a1205; --accent-hover: #ebb15a; }
+  html[data-patch="sage"]  { --accent: #6cc28e; --accent-ink: #08190f; --accent-hover: #7ed09e; }
+  html[data-patch="coral"] { --accent: #e8738b; --accent-ink: #200a10; --accent-hover: #ef869b; }
+
+  html[data-theme="light"] {
+    --bg: #f3f1ec;
+    --bg-top: #faf8f4;
+    --surface: #ffffff;
+    --surface-raised: #f7f5f0;
+    --well: #ece9e2;
+    --ink: #181b1e;
+    --muted: #5d646b;
+    --border: rgba(24, 27, 30, 0.09);
+    --border-strong: rgba(24, 27, 30, 0.18);
+    --lip: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    --shadow-sm: 0 2px 8px -2px rgba(24, 27, 30, 0.08);
+    --shadow-md: 0 16px 36px -14px rgba(24, 27, 30, 0.13);
+    --accent: #2d62c4;
+    --accent-ink: #ffffff;
+    --accent-hover: #2452a6;
+    --sage: #257a49;
+    --flag-bg: rgba(212, 155, 75, 0.22);
+    --flag-ink: #3c2604;
+    --err: #c43b59;
+    color-scheme: light;
+  }
+  html[data-theme="light"][data-patch="ochre"] { --accent: #b87616; --accent-hover: #9c6210; }
+  html[data-theme="light"][data-patch="sage"]  { --accent: #257a49; --accent-hover: #1e663c; }
+  html[data-theme="light"][data-patch="coral"] { --accent: #c43b59; --accent-hover: #a9304b; }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg) 340px);
+    color: var(--ink);
+    font: 400 15.5px/1.55 "Schibsted Grotesk", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: rgba(212, 155, 75, 0.34); color: var(--ink); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .grain {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 99;
+    opacity: 0.028;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  .topbar-wrap {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar {
+    max-width: 72rem;
+    margin: 0 auto;
+    padding: 0.7rem 1.5rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    font-size: 0.9rem;
+  }
+  .topbar a { color: var(--ink); text-decoration: none; font-weight: 500; transition: color 150ms ease; }
+  .topbar a:hover { color: var(--accent); }
+  .topbar-right { display: flex; gap: 1.25rem; align-items: center; }
+
+  .theme-btn {
+    min-height: 34px;
+    padding: 0.3rem 0.8rem;
+    border-radius: 8px;
+    font-size: 0.84rem;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--lip);
+  }
+
+  .wrap { max-width: 72rem; margin: 0 auto; padding: 0 1.5rem 4.5rem; position: relative; }
+
+  header.intro {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 1rem 2rem;
+    padding: 2.5rem 0 1.75rem;
+  }
+  h1 {
+    margin: 0;
+    font: 700 clamp(2.15rem, 4vw, 2.95rem)/1.02 "Schibsted Grotesk", system-ui, sans-serif;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+  .lead {
+    margin: 0.6rem 0 0;
+    color: var(--muted);
+    max-width: 56ch;
+    text-wrap: pretty;
+  }
+  .local-note {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--muted);
+    max-width: 30ch;
+    text-align: right;
+  }
+  .local-note strong { display: block; color: var(--ink); font-weight: 500; }
+
+  .intake {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 1rem;
+  }
+  #drop {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 0.3rem;
+    min-height: 8.5rem;
+    padding: 1.5rem 1.75rem;
+    background: var(--surface);
+    border: 1.5px dashed var(--border-strong);
+    border-radius: 14px;
+    box-shadow: var(--lip), var(--shadow-sm);
+    cursor: pointer;
+    transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
+  }
+  #drop:hover, body.drag #drop {
+    border-color: var(--accent);
+    background: var(--surface-raised);
+    transform: translateY(-1px);
+  }
+  #drop b { font-size: 1.02rem; font-weight: 600; }
+  #drop span { color: var(--muted); font-size: 0.9rem; }
+
+  .sample-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.5rem 1.75rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--lip), var(--shadow-sm);
+  }
+  .sample-card p { margin: 0; font-size: 0.9rem; color: var(--muted); }
+  .sample-card strong { color: var(--ink); font-weight: 600; }
+
+  button {
+    font: 500 0.9rem/1.2 "Schibsted Grotesk", system-ui, sans-serif;
+    min-height: 44px;
+    padding: 0.6rem 1.15rem;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-raised);
+    color: var(--ink);
+    box-shadow: var(--lip), var(--shadow-sm);
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease, transform 140ms ease;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-1px); }
+  button:active:not(:disabled) { transform: translateY(0); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+  button.primary {
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-color: transparent;
+    font-weight: 600;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), var(--shadow-sm);
+  }
+  button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+  button.link {
+    min-height: auto;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    padding: 0.15rem 0;
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    font-size: 0.86rem;
+  }
+  button.link:hover { color: var(--ink); transform: none; }
+  button.chip {
+    min-height: 36px;
+    padding: 0.35rem 0.8rem;
+    border-radius: 8px;
+    font-size: 0.84rem;
+    background: var(--well);
+  }
+
+  a { color: var(--accent); }
+  [hidden] { display: none !important; }
+  .dim { color: var(--muted); font-size: 0.9rem; }
+  .err { color: var(--err); font-weight: 500; }
+  #status { min-height: 1.4rem; margin: 0.9rem 0 0; }
+
+  .summary-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 1.5rem;
+    padding: 1rem 1.35rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--lip), var(--shadow-sm);
+  }
+  #summary { margin: 0; font-variant-numeric: tabular-nums; }
+  #views { display: flex; flex-wrap: wrap; gap: 0.75rem 1.15rem; align-items: center; margin: 0; font-size: 0.9rem; }
+  #views label { display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; }
+
+  .panel {
+    margin-top: 1.5rem;
+    padding: 1.4rem 1.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--lip), var(--shadow-md);
+  }
+
+  h2 {
+    margin: 0 0 0.85rem;
+    font: 700 1.45rem/1.15 "Schibsted Grotesk", system-ui, sans-serif;
+    letter-spacing: -0.025em;
+  }
+  ul#issues, #after ul { list-style: none; padding: 0; margin: 0.25rem 0 1.1rem; }
+  ul#issues li, #after li {
+    padding: 0.65rem 0;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem 0.75rem;
+  }
+  ul#issues li:last-child, #after li:last-child { border-bottom: 0; }
+  ul#issues label { display: inline-flex; align-items: baseline; gap: 0.6rem; cursor: pointer; }
+  input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width: 1rem; height: 1rem; flex: none; transform: translateY(2px); }
+  .fix { color: var(--muted); }
+  .actions-row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin: 0.9rem 0 0; }
+
+  details { border-bottom: 1px solid var(--border); padding: 0.65rem 0; }
+  details:last-child { border-bottom: 0; }
+  summary {
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+    list-style-position: outside;
+    margin-left: 1rem;
+  }
+  summary b { font-weight: 600; margin-right: 0.35rem; }
+  summary svg { margin-left: 0.5rem; vertical-align: middle; }
+  details > :not(summary) { margin-left: 1.15rem; }
+  svg rect { fill: var(--sage); rx: 1px; }
+
+  .scroll {
+    overflow-x: auto;
+    margin-top: 0.85rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--well);
+  }
+  #preview { max-height: 27rem; overflow: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+  th, td {
+    border-bottom: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    padding: 0.42rem 0.68rem;
+    text-align: left;
+    white-space: nowrap;
+    max-width: 22rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  th:last-child, td:last-child { border-right: 0; }
+  tr:last-child td { border-bottom: 0; }
+  th { background: var(--surface-raised); font-weight: 600; position: sticky; top: 0; color: var(--ink); }
+  th.num, td.num { text-align: right; }
+  td.null { color: var(--muted); font-style: italic; }
+  td.flag { background: var(--flag-bg); color: var(--flag-ink); white-space: pre; }
+
+  .bars { width: auto; border: 0; }
+  .bars td { border: 0; padding: 0.16rem 0.65rem 0.16rem 0; }
+  .bars td:nth-child(2) { text-align: right; color: var(--muted); }
+  .bars td:last-child { width: 12rem; }
+  .bars span { display: block; height: 0.6rem; border-radius: 4px; background: var(--sage); }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.8rem 0; }
+  textarea {
+    width: 100%;
+    font: 13.5px/1.5 var(--mono);
+    background: var(--well);
+    color: var(--ink);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+    resize: vertical;
+  }
+  pre {
+    overflow-x: auto;
+    background: var(--well);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.9rem 1rem;
+    font: 13px/1.5 var(--mono);
+    margin: 0.7rem 0;
+  }
+  code { font-family: var(--mono); font-size: 0.86em; background: var(--well); border: 1px solid var(--border); border-radius: 5px; padding: 0.08rem 0.35rem; }
+
+  footer.foot {
+    margin-top: 3.25rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.86rem;
+    color: var(--muted);
+  }
+
+  @media (max-width: 780px) {
+    .intake { grid-template-columns: 1fr; }
+    .local-note { text-align: left; max-width: none; }
+    .topbar, .wrap { padding-left: 1rem; padding-right: 1rem; }
+    .panel { padding: 1.15rem 1.1rem; }
+  }
+</style>
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<div class="topbar-wrap">
+  <nav class="topbar" aria-label="Primary">
+    <a href="https://leviford.dev/">← Levi Ford</a>
+    <div class="topbar-right">
+      <a href="https://github.com/waypastcooked/csv-checker" rel="noopener">Source on GitHub</a>
+      <button id="theme-toggle" type="button" class="theme-btn" aria-label="Switch Darkroom or Paper theme">Paper mode</button>
+    </div>
+  </nav>
+</div>
+
+<div class="wrap">
+  <header class="intro">
+    <div>
+      <h1>CSV checker</h1>
+      <p class="lead">Profile messy spreadsheets, fix bad types and duplicates in one click, inspect the DuckDB SQL behind every change, and export clean CSV or Parquet.</p>
+    </div>
+    <p class="local-note">
+      <strong>Runs locally in WebAssembly</strong>
+      Powered by DuckDB in your browser. Files never leave your computer.
+    </p>
+  </header>
+
+  <section class="intake" aria-label="Load a dataset">
+    <label id="drop">
+      <b>Drop a CSV, TSV, or gzipped file here</b>
+      <span>Or click to choose one from your computer</span>
+      <input id="file" type="file" accept=".csv,.tsv,.txt,.gz,text/csv" hidden>
+    </label>
+    <div class="sample-card">
+      <p><strong>No file handy?</strong> Load a 308-row messy orders file with duplicates, mixed dates, currency strings, case variants, an outlier, and leading-zero zip codes.</p>
+      <button id="sample" type="button" class="primary">Load messy sample dataset</button>
+    </div>
+  </section>
+
+  <p id="status" class="dim" aria-live="polite"></p>
+  <noscript><p class="err">This page needs JavaScript enabled to run DuckDB in your browser.</p></noscript>
+
+  <section id="report" hidden>
+    <div class="summary-bar">
+      <p id="summary"></p>
+      <p id="views">
+        <span class="dim">Viewing:</span>
+        <label><input type="radio" name="view" value="data" checked> original</label>
+        <label><input type="radio" name="view" value="clean" disabled> cleaned</label>
+      </p>
+    </div>
+
+    <div class="panel">
+      <h2>Issues found</h2>
+      <ul id="issues"></ul>
+      <div class="actions-row">
+        <button id="fix" type="button" class="primary">Fix the checked issues</button>
+      </div>
+      <div id="after"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Column profiles</h2>
+      <div id="cols"></div>
+    </div>
+
+    <div class="panel" id="corrbox">
+      <h2>Correlations</h2>
+      <p class="dim">Linear correlation between numeric columns, from -1 to 1.</p>
+      <div class="scroll" id="corr"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Data preview</h2>
+      <p class="dim">First 100 rows. Highlighted cells contain extra whitespace or a missing-value stand-in.</p>
+      <div class="scroll" id="preview"></div>
+    </div>
+
+    <div class="panel">
+      <h2 id="sqlbox">SQL console</h2>
+      <p class="dim">Query with DuckDB SQL. Tables available: <code>data</code> (loaded as raw text) and <code>clean</code> (typed output after fixes). Press Ctrl+Enter to run.</p>
+      <div id="presets" class="presets" aria-label="Preset SQL queries"></div>
+      <textarea id="sql" rows="4" spellcheck="false" aria-label="DuckDB SQL query">SELECT * FROM data LIMIT 20</textarea>
+      <div class="actions-row">
+        <button id="run" type="button" class="primary">Run query</button>
+      </div>
+      <div class="scroll" id="out" hidden></div>
+
+      <details id="sqlfix" hidden style="margin-top: 1.15rem;">
+        <summary><b>The SQL behind the fixes</b> (reproducible DuckDB pipeline)</summary>
+        <pre id="fixsql"></pre>
+        <div class="actions-row">
+          <button id="copy" type="button">Copy SQL</button>
+        </div>
+      </details>
+    </div>
+
+    <div class="panel">
+      <h2>Download</h2>
+      <div class="actions-row">
+        <button id="dlcsv" type="button">Download CSV</button>
+        <button id="dlpq" type="button">Download Parquet</button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>Built with DuckDB-WASM and vanilla JavaScript.</span>
+    <span><a href="https://leviford.dev/">leviford.dev</a></span>
+  </footer>
+</div>
+
+<script type="module">
+import * as duckdb from 'https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.32.0/+esm';
+
+// ---------------------------------------------------------------- theme
+
+const themeBtn = document.querySelector('#theme-toggle');
+const setTheme = t => {
+  document.documentElement.dataset.theme = t;
+  themeBtn.textContent = t === 'dark' ? 'Paper mode' : 'Darkroom';
+  try { localStorage.setItem('leviford-theme', t); } catch {}
+};
+try {
+  const saved = localStorage.getItem('leviford-theme');
+  if (saved === 'light' || saved === 'dark') setTheme(saved);
+  const savedPatch = localStorage.getItem('leviford-patch');
+  if (['cobalt', 'ochre', 'sage', 'coral'].includes(savedPatch)) document.documentElement.dataset.patch = savedPatch;
+} catch {}
+themeBtn.onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+
+// ---------------------------------------------------------------- helpers
+
+const $ = s => document.querySelector(s);
+const q = id => '"' + String(id).replace(/"/g, '""') + '"';           // sql identifier
+const lit = s => "'" + String(s).replace(/'/g, "''") + "'";           // sql string
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const quote = s => `"${s}"`;
+const fmt = x => x == null || Number.isNaN(x) ? '' : Math.abs(x) >= 1e15 ? x.toExponential(3)
+  : x.toLocaleString('en-US', { maximumFractionDigits: Math.abs(x) < 1 ? 4 : 2 });
+const pct = (a, b) => !a || !b ? '0%' : 100 * a / b < .1 ? '<0.1%' : (100 * a / b).toFixed(1).replace(/\.0$/, '') + '%';
+const size = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.ceil(b / 1024) + ' KB';
+const day = sec => new Date(sec * 1000).toISOString().slice(0, 10);
+const status = m => { $('#status').innerHTML = m; };
+const sum = (a, k) => a.reduce((t, c) => t + c.s[k], 0);
+const snake = s => { const t = s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'column'; return /^\d/.test(t) ? 'c_' + t : t; };
+
+// what counts as "missing" when someone typed it in, and the date shapes we try (us month/day first)
+const PH = ['na', 'n/a', 'null', 'none', 'nan', '-', '--', '?', 'missing', '#n/a', 'nil', 'undefined', '(blank)'];
+const PHSQL = `(${PH.map(lit).join(', ')})`;
+const BOOLSQL = `('true', 'false', 'yes', 'no', 'y', 'n', 't', 'f')`;
+const FMTS = ['%m/%d/%Y', '%m/%d/%y', '%m-%d-%Y', '%Y/%m/%d', '%d-%b-%Y', '%d %b %Y', '%b %d, %Y', '%B %d, %Y', '%m/%d/%Y %H:%M', '%m/%d/%Y %I:%M %p'];
+const STRIP = String.raw`'[$€£,%\s]'`;
+
+// text expression in, typed expression out
+const NUM = t => `TRY_CAST(${t} AS DOUBLE)`;
+const FNUM = t => `TRY_CAST(regexp_replace(${t}, ${STRIP}, '', 'g') AS DOUBLE)`;
+const DATEX = t => `coalesce(TRY_CAST(${t} AS TIMESTAMP), ${FMTS.map(f => `try_strptime(${t}, ${lit(f)})`).join(', ')})`;
+const CONV = {
+  integer: t => `TRY_CAST(${t} AS BIGINT)`, decimal: NUM, number: FNUM, datetime: DATEX,
+  date: t => `CAST(${DATEX(t)} AS DATE)`,
+  boolean: t => `CASE WHEN lower(${t}) IN ('true', 'yes', 'y', 't') THEN true WHEN lower(${t}) IN ('false', 'no', 'n', 'f') THEN false END`,
+};
+const KIND = { integer: 'whole numbers', decimal: 'numbers', number: 'numbers stored as text', boolean: 'true/false', date: 'dates',
+  datetime: 'dates and times', code: 'codes with leading zeros', text: 'text', empty: 'empty' };
+const ref = c => `trim(${q(c.name)}::VARCHAR)`;
+
+// ---------------------------------------------------------------- engine
+
+let db, conn, P = null, C = null, view = 'data', fileBase = 'data', loads = 0;
+
+async function engine() {
+  if (conn) return;
+  status('Loading DuckDB WebAssembly engine (once)…');
+  const bundle = await duckdb.selectBundle(duckdb.getJsDelivrBundles());
+  const url = URL.createObjectURL(new Blob([`importScripts("${bundle.mainWorker}");`], { type: 'text/javascript' }));
+  db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), new Worker(url));
+  await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
+  URL.revokeObjectURL(url);
+  await db.open({ query: { castBigIntToDouble: true, castDecimalToDouble: true } });
+  conn = await db.connect();
+  status('');
+}
+
+async function rows(sql) {
+  return (await conn.query(sql)).toArray().map(r => r.toJSON());
+}
+
+// ---------------------------------------------------------------- load + profile
+
+async function load(name, src, bytes) {
+  try {
+    $('#report').hidden = true;
+    await engine();
+    status(`Reading ${esc(name)}…`);
+    const t0 = performance.now();
+    const f = `in${++loads}_${name.replace(/[^\w.]/g, '_')}`;
+    if (typeof src === 'string') await db.registerFileText(f, src);
+    else await db.registerFileHandle(f, src, duckdb.DuckDBDataProtocol.BROWSER_FILEREADER, true);
+    await conn.query('DROP TABLE IF EXISTS clean');
+    // every column comes in as text, so the checks below see exactly what was typed
+    await conn.query(`CREATE OR REPLACE TABLE data AS SELECT * FROM read_csv(${lit(f)}, all_varchar = true, null_padding = true)`);
+    await db.dropFile(f);
+    fileBase = name.replace(/(\.csv|\.tsv|\.txt)?(\.gz)?$/i, '') || 'data';
+    P = await profile('data');
+    Object.assign(P, { file: name, bytes, ms: performance.now() - t0 });
+    C = null; view = 'data';
+    $('[name=view][value=data]').checked = true;
+    $('[name=view][value=clean]').disabled = true;
+    $('#issues').innerHTML = issuesOf(P).map(i => issueHTML(i, true)).join('') + typesOption(P);
+    $('#after').innerHTML = $('#out').innerHTML = '';
+    $('#out').hidden = true;
+    $('#sqlfix').hidden = true;
+    $('#sql').value = 'SELECT * FROM data LIMIT 20';
+    await render();
+    status('');
+  } catch (e) {
+    console.error(e);
+    status(`<span class="err">Couldn't read that: ${esc(e.message)}</span>`);
+  }
+}
+
+async function profile(table) {
+  const cols = await rows(`SELECT column_name AS name, data_type AS dtype FROM information_schema.columns
+    WHERE table_name = ${lit(table)} AND table_schema = 'main' ORDER BY ordinal_position`);
+  const allBlank = cols.map(c => `coalesce(${ref(c)}, '') = ''`).join(' AND ') || 'false';
+  const [r] = await rows(`SELECT count(*) AS n, count(*) FILTER (${allBlank}) AS empty FROM ${table}`);
+  const [u] = await rows(`SELECT count(*) AS u FROM (SELECT DISTINCT * FROM ${table} WHERE NOT (${allBlank}))`);
+  const p = { table, n: r.n, empty: r.empty, dupes: r.n - r.empty - u.u, cols: [] };
+  for (const [i, c] of cols.entries()) {
+    status(`Checking ${esc(c.name)} (${i + 1} of ${cols.length})…`);
+    p.cols.push(await column(table, c, p.n - p.empty));
+  }
+  return p;
+}
+
+async function column(table, c, filled) {
+  const base = `(SELECT ${q(c.name)}::VARCHAR AS v, trim(${q(c.name)}::VARCHAR) AS t FROM ${table})`;
+  const ok = `t <> '' AND lower(t) NOT IN ${PHSQL}`;
+  const [s] = await rows(`SELECT
+    count(*) FILTER (t IS NULL OR t = '') AS nulls,
+    count(*) FILTER (lower(t) IN ${PHSQL}) AS ph,
+    count(*) FILTER (v <> t) AS ws,
+    count(DISTINCT t) AS dist, count(DISTINCT lower(t)) AS dist_ci,
+    count(*) FILTER (${ok}) AS good,
+    count(*) FILTER (${ok} AND ${NUM('t')} IS NOT NULL) AS nnum,
+    count(*) FILTER (${ok} AND regexp_full_match(t, '[+-]?[0-9]+')) AS nint,
+    count(*) FILTER (${ok} AND regexp_full_match(t, '0[0-9]+')) AS lead0,
+    count(*) FILTER (${ok} AND ${NUM('t')} IS NULL AND ${FNUM('t')} IS NOT NULL) AS nfmt,
+    count(*) FILTER (${ok} AND lower(t) IN ${BOOLSQL}) AS nbool,
+    count(*) FILTER (${ok} AND TRY_CAST(t AS TIMESTAMP) IS NOT NULL) AS niso,
+    count(*) FILTER (${ok} AND ${DATEX('t')} IS NOT NULL) AS ndate,
+    count(*) FILTER (${ok} AND regexp_matches(t, '[0-9]:[0-9][0-9]')) AS ntime,
+    max(length(t)) AS maxlen
+    FROM ${base}`);
+
+  // the type is whatever every filled-in value agrees on. 80%+ agreement = "mixed", worth a fix
+  const g = s.good;
+  let kind = 'text', target = null;
+  if (!g) kind = 'empty';
+  else if (s.nint === g) kind = s.lead0 ? 'code' : 'integer';
+  else if (s.nnum === g) kind = 'decimal';
+  else if (s.nnum + s.nfmt === g) kind = 'number';
+  else if (s.nbool === g) kind = 'boolean';
+  else if (s.ndate === g) kind = s.ntime ? 'datetime' : 'date';
+  else if ((s.nnum + s.nfmt) / g >= .8) target = 'number';
+  else if (s.ndate / g >= .8) target = s.ntime ? 'datetime' : 'date';
+
+  const col = { name: c.name, dtype: c.dtype, s, kind, target, constant: s.dist === 1 && s.good === filled && filled > 1 };
+  col.isNum = ['integer', 'decimal', 'number'].includes(kind) || target === 'number';
+  col.isDate = ['date', 'datetime'].includes(kind) || ['date', 'datetime'].includes(target);
+  if (col.isNum || col.isDate) {
+    col.X = col.isDate ? t => `epoch(${DATEX(t)})` : kind === 'integer' || kind === 'decimal' ? NUM : FNUM;
+    const xs = `(SELECT ${col.X('t')} AS x FROM ${base} WHERE ${ok})`;
+    const [st] = await rows(`WITH q AS (SELECT quantile_cont(x, .25) AS q1, quantile_cont(x, .75) AS q3 FROM ${xs})
+      SELECT min(x) AS mn, max(x) AS mx, avg(x) AS mean, median(x) AS med, stddev(x) AS sd, any_value(q1) AS q1, any_value(q3) AS q3 FROM ${xs}, q`);
+    col.stats = st;
+    // "far out" = 3 interquartile ranges past the middle half. 1.5 flags too much on skewed money columns
+    if (col.isNum && st.q3 > st.q1) {
+      col.bounds = [st.q1 - 3 * (st.q3 - st.q1), st.q3 + 3 * (st.q3 - st.q1)];
+      [{ k: col.outl }] = await rows(`SELECT count(*) AS k FROM ${xs} WHERE x NOT BETWEEN ${col.bounds[0]} AND ${col.bounds[1]}`);
+    }
+    // few distinct values (ratings, 1-5 counts) read better as counts than as a histogram
+    if (col.isDate || s.dist > 12) {
+      const [lo, hi] = col.outl ? [Math.max(st.mn, col.bounds[0]), Math.min(st.mx, col.bounds[1])] : [st.mn, st.mx];
+      col.range = [lo, hi];
+      col.bins = await hist(`(SELECT x FROM ${xs} WHERE x BETWEEN ${lo} AND ${hi})`, lo, hi);
+    }
+  }
+  if (!col.bins && g) col.top = await rows(`SELECT t AS val, count(*) AS k FROM ${base} WHERE ${ok} GROUP BY t ORDER BY k DESC, t LIMIT 8`);
+  if (s.ph) col.phx = (await rows(`SELECT DISTINCT t FROM ${base} WHERE lower(t) IN ${PHSQL} LIMIT 3`)).map(r => r.t);
+  if (target) col.bad = (await rows(`SELECT DISTINCT t FROM ${base} WHERE ${ok} AND ${col.X('t')} IS NULL LIMIT 4`)).map(r => r.t);
+  if ((kind === 'text' || kind === 'code') && s.dist_ci < s.dist)
+    col.variants = (await rows(`SELECT string_agg(DISTINCT t, ' / ') AS vs FROM ${base} WHERE ${ok}
+      GROUP BY lower(t) HAVING count(DISTINCT t) > 1 ORDER BY count(*) DESC LIMIT 3`)).map(r => r.vs);
+  return col;
+}
+
+async function hist(xs, lo, hi) {
+  if (lo == null || !isFinite(lo) || !isFinite(hi)) return null;
+  const w = (hi - lo) / 20 || 1, b = Array(20).fill(0);
+  for (const r of await rows(`SELECT least(floor((x - (${lo})) / ${w}), 19)::INT AS i, count(*) AS k FROM ${xs} GROUP BY i`)) b[r.i] = r.k;
+  return b;
+}
+
+// ---------------------------------------------------------------- issues + fixes
+
+const typeIssue = c => c.kind === 'number' || c.target || (c.isDate && c.s.ndate > c.s.niso);
+
+function issuesOf(p) {
+  const I = [], cs = p.cols, T = p.table, names = a => a.map(c => c.name).join(', ');
+  if (p.dupes) I.push({ text: `${fmt(p.dupes)} duplicate rows.`, fix: 'dupes', label: 'remove them (keeps the first copy)', on: true,
+    sql: `SELECT *, count(*) AS copies FROM ${T} GROUP BY ALL HAVING count(*) > 1` });
+  if (p.empty) I.push({ text: `${fmt(p.empty)} empty rows.`, fix: 'empty', label: 'remove them', on: true });
+  const ws = cs.filter(c => c.s.ws);
+  if (ws.length) I.push({ text: `${fmt(sum(ws, 'ws'))} cells have extra spaces at the start or end (${names(ws)}).`, fix: 'trim', label: 'trim them', on: true });
+  const ph = cs.filter(c => c.s.ph);
+  if (ph.length) I.push({ text: `${fmt(sum(ph, 'ph'))} cells use a stand-in for missing, like ${[...new Set(ph.flatMap(c => c.phx))].slice(0, 3).map(quote).join(' or ')} (${names(ph)}).`,
+    fix: 'ph', label: 'make them truly empty', on: true });
+  cs.forEach((c, i) => {
+    const s = c.s;
+    if (c.kind === 'number') I.push({ text: `${c.name}: ${fmt(s.nfmt)} numbers are stored as text with $, commas or %.`, fix: 'type:' + i, label: 'convert to numbers', on: true });
+    else if (c.isDate && !c.target && s.ndate > s.niso) I.push({ text: `${c.name}: ${fmt(s.ndate - s.niso)} dates aren't written as YYYY-MM-DD.`, fix: 'type:' + i, label: 'convert to real dates', on: true });
+    if (c.target) I.push({ text: `${c.name}: mostly ${c.target === 'number' ? 'numbers' : 'dates'}, but ${fmt(s.good - (c.target === 'number' ? s.nnum + s.nfmt : s.ndate))} values aren't, like ${c.bad.map(quote).join(', ')}.`,
+      fix: 'type:' + i, label: `convert anyway (those become empty)`, on: false,
+      sql: `SELECT * FROM ${T} WHERE ${ref(c)} <> '' AND ${c.X(ref(c))} IS NULL` });
+    if (c.variants) I.push({ text: `${c.name}: some values are written more than one way, like ${c.variants[0]}.`, fix: 'case:' + i, label: 'use the most common spelling', on: true,
+      sql: `SELECT ${q(c.name)}, count(*) AS rows FROM ${T} GROUP BY ALL ORDER BY lower(trim(${q(c.name)})), rows DESC` });
+    if (c.outl) I.push({ text: `${c.name}: ${fmt(c.outl)} value${c.outl > 1 ? 's are' : ' is'} far outside the rest. Worth a look.`,
+      sql: `SELECT * FROM ${T} WHERE ${c.X(ref(c))} NOT BETWEEN ${c.bounds[0]} AND ${c.bounds[1]}` });
+    if (c.kind === 'code') I.push({ text: `${c.name}: looks like codes with leading zeros (zip codes, IDs), so it stays text.` });
+    if (c.kind !== 'empty' && s.nulls + s.ph > p.n / 2) I.push({ text: `${c.name}: ${pct(s.nulls + s.ph, p.n)} missing.` });
+  });
+  const drop = cs.filter(c => c.kind === 'empty' || c.constant);
+  if (drop.length) I.push({ text: drop.map(c => c.kind === 'empty' ? `${c.name} is empty` : `${c.name} has one value (${quote(c.top?.[0]?.val ?? fmt(c.stats?.mn))})`).join(', ') + '.',
+    fix: 'dropcols', label: drop.length > 1 ? 'drop these columns' : 'drop it', on: false });
+  const bad = cs.filter(c => snake(c.name) !== c.name);
+  if (bad.length) I.push({ text: `${bad.length} column name${bad.length > 1 ? 's have' : ' has'} spaces, capitals or symbols (${names(bad.slice(0, 4))}${bad.length > 4 ? ', …' : ''}).`,
+    fix: 'names', label: 'rename to snake_case', on: false });
+  return I;
+}
+
+function issueHTML(it, withFix) {
+  const rowsBtn = it.sql ? ` <button type="button" class="link" data-sql="${esc(it.sql)}">show rows</button>` : '';
+  return withFix && it.fix
+    ? `<li><label><input type="checkbox" value="${it.fix}"${it.on ? ' checked' : ''}> <span>${esc(it.text)} <span class="fix">Fix: ${esc(it.label)}.</span></span></label>${rowsBtn}</li>`
+    : `<li><span>${esc(it.text)}</span>${rowsBtn}</li>`;
+}
+
+const typesOption = p => p.cols.some(c => CONV[c.kind] && !typeIssue(c))
+  ? `<li><label><input type="checkbox" value="types" checked> <span class="fix">Also save numbers, dates and true/false as real types, so sorting, math and Parquet work.</span></label></li>` : '';
+
+// every fix becomes one DuckDB statement you can read, copy and rerun anywhere
+function cleanSQL(p, on) {
+  const pre = [], tidy = [], spell = [], typed = [], keep = [], used = new Set();
+  p.cols.forEach((c, i) => {
+    if (on.has('dropcols') && (c.kind === 'empty' || c.constant)) return;
+    const Q = q(c.name), want = on.has('names') ? snake(c.name) : c.name;
+    let nm = want;
+    for (let k = 2; used.has(nm); k++) nm = `${want}_${k}`;
+    used.add(nm); keep.push([Q, q(nm)]);
+    const doTrim = on.has('trim') && c.s.ws, doPh = on.has('ph') && c.s.ph;
+    if (doTrim && doPh) tidy.push(`CASE WHEN lower(trim(${Q})) IN ${PHSQL} THEN NULL ELSE nullif(trim(${Q}), '') END AS ${Q}`);
+    else if (doTrim) tidy.push(`nullif(trim(${Q}), '') AS ${Q}`);
+    else if (doPh) tidy.push(`CASE WHEN lower(trim(${Q})) IN ${PHSQL} THEN NULL ELSE ${Q} END AS ${Q}`);
+    if (on.has('case:' + i)) {
+      pre.push(`CREATE OR REPLACE TEMP TABLE map_${i} AS\n  SELECT lower(trim(${Q})) AS __k, mode(trim(${Q})) AS __v FROM data WHERE trim(${Q}) <> '' GROUP BY 1;`);
+      spell.push(`coalesce((SELECT __v FROM map_${i} WHERE __k = lower(trim(${Q}))), ${Q}) AS ${Q}`);
+    }
+    const conv = on.has('type:' + i) ? c.target || c.kind : on.has('types') && CONV[c.kind] && !typeIssue(c) ? c.kind : null;
+    if (conv) typed.push(`${CONV[conv](`trim(${Q})`)} AS ${Q}`);
+  });
+  const ctes = ['base AS (SELECT rowid AS __row, * FROM data)'];
+  let prev = 'base';
+  const stage = (name, ex) => { if (ex.length) { ctes.push(`${name} AS (SELECT * REPLACE (\n    ${ex.join(',\n    ')}) FROM ${prev})`); prev = name; } };
+  stage('tidy', tidy); stage('spelling', spell); stage('typed', typed);
+  const where = on.has('empty') ? ` WHERE NOT (${keep.map(([a]) => `coalesce(trim(${a}::VARCHAR), '') = ''`).join(' AND ')})` : '';
+  ctes.push(`final AS (SELECT __row, ${keep.map(([a, b]) => a === b ? a : `${a} AS ${b}`).join(', ')} FROM ${prev}${where})`);
+  const body = on.has('dupes')
+    ? `SELECT * EXCLUDE (__row) FROM (SELECT DISTINCT ON (${keep.map(k => k[1]).join(', ')}) * FROM final ORDER BY __row) ORDER BY __row`
+    : 'SELECT * EXCLUDE (__row) FROM final ORDER BY __row';
+  const main = `CREATE OR REPLACE TABLE clean AS\nWITH ${ctes.join(',\n')}\n${body};`;
+  const head = '-- made by leviford.dev/csv. data = the file as loaded, every column read as text\n';
+  return pre.length ? [head + pre[0], ...pre.slice(1), main] : [head + main];
+}
+
+async function applyFixes() {
+  const on = new Set([...document.querySelectorAll('#issues input:checked')].map(i => i.value));
+  const stmts = cleanSQL(P, on);
+  try {
+    status('Applying fixes…');
+    for (const s of stmts) await conn.query(s);
+    C = await profile('clean');
+  } catch (e) {
+    console.error(e);
+    return status(`<span class="err">The fix failed: ${esc(e.message)}</span>`);
+  }
+  $('#fixsql').textContent = stmts.join('\n\n');
+  $('#sqlfix').hidden = false;
+  view = 'clean';
+  $('[name=view][value=clean]').disabled = false;
+  $('[name=view][value=clean]').checked = true;
+  const left = issuesOf(C);
+  $('#after').innerHTML = left.length
+    ? `<p style="margin-top: 1rem;">Fixed. Still worth a look:</p><ul>${left.map(i => issueHTML(i, false)).join('')}</ul>`
+    : '<p style="margin-top: 1rem;">Fixed. Nothing left to flag.</p>';
+  await render();
+  status('');
+}
+
+// ---------------------------------------------------------------- preset queries
+
+function buildPresets(p) {
+  const T = p.table;
+  const items = [];
+  const cat = p.cols.find(c => c.kind === 'text' && !c.constant && c.s.dist >= 2 && c.s.dist <= 30);
+  const measure = p.cols.find(c => c.isNum && !c.constant && !/id$/i.test(c.name));
+  const dateCol = p.cols.find(c => c.isDate && !c.constant);
+
+  if (view === 'clean') {
+    if (cat && measure) {
+      items.push({
+        label: `Total ${measure.name} by ${cat.name}`,
+        sql: `SELECT ${q(cat.name)}, count(*) AS rows, round(sum(${q(measure.name)}), 2) AS total, round(avg(${q(measure.name)}), 2) AS avg_val\nFROM clean\nGROUP BY 1\nORDER BY 3 DESC NULLS LAST`
+      });
+    }
+    if (measure) {
+      items.push({
+        label: `Largest ${measure.name} rows`,
+        sql: `SELECT * FROM clean\nWHERE ${q(measure.name)} IS NOT NULL\nORDER BY ${q(measure.name)} DESC\nLIMIT 10`
+      });
+    }
+    if (dateCol && measure) {
+      items.push({
+        label: `Monthly ${measure.name}`,
+        sql: `SELECT strftime(date_trunc('month', ${q(dateCol.name)}), '%Y-%m') AS month, count(*) AS rows, round(sum(${q(measure.name)}), 2) AS total\nFROM clean\nWHERE ${q(dateCol.name)} IS NOT NULL\nGROUP BY 1\nORDER BY 1`
+      });
+    }
+  } else {
+    if (p.dupes) {
+      items.push({
+        label: 'Show duplicate rows',
+        sql: `SELECT *, count(*) AS copies FROM data GROUP BY ALL HAVING count(*) > 1`
+      });
+    }
+    const variantCol = p.cols.find(c => c.variants);
+    if (variantCol) {
+      items.push({
+        label: `Inconsistent ${variantCol.name} spellings`,
+        sql: `SELECT ${q(variantCol.name)}, count(*) AS rows FROM data GROUP BY ALL ORDER BY lower(trim(${q(variantCol.name)})), rows DESC`
+      });
+    }
+    const outCol = p.cols.find(c => c.outl);
+    if (outCol) {
+      items.push({
+        label: `Flagged ${outCol.name} outliers`,
+        sql: `SELECT * FROM data WHERE ${outCol.X(ref(outCol))} NOT BETWEEN ${outCol.bounds[0]} AND ${outCol.bounds[1]}`
+      });
+    }
+  }
+
+  if (items.length < 3) {
+    items.push({ label: `First 20 rows of ${T}`, sql: `SELECT * FROM ${T} LIMIT 20` });
+  }
+  $('#presets').innerHTML = items.slice(0, 3).map(it =>
+    `<button type="button" class="chip" data-sql="${esc(it.sql)}">${esc(it.label)}</button>`
+  ).join('');
+}
+
+// ---------------------------------------------------------------- render
+
+const spark = (b, w = 100, h = 20) => {
+  const m = Math.max(...b) || 1;
+  return `<svg width="${w}" height="${h}" viewBox="0 0 20 20" preserveAspectRatio="none" aria-hidden="true">${b.map((v, i) =>
+    `<rect x="${i}" y="${20 - 20 * v / m}" width=".85" height="${20 * v / m}"/>`).join('')}</svg>`;
+};
+
+function colHTML(c, p) {
+  const s = c.s, st = c.stats, shown = v => c.isDate ? day(v) : fmt(v);
+  let body = '';
+  if (st) body += `<p>${c.isDate ? `From ${day(st.mn)} to ${day(st.mx)}, median ${day(st.med)}.`
+    : `Min ${fmt(st.mn)}, median ${fmt(st.med)}, mean ${fmt(st.mean)}, max ${fmt(st.mx)}, std dev ${fmt(st.sd)}.`}</p>`;
+  if (c.bins) body += `<p>${spark(c.bins, 320, 60)}<br><span class="dim">${shown(c.range[0])} to ${shown(c.range[1])}${c.outl ? ', leaving out the far-off values' : ''}</span></p>`;
+  if (c.top) body += `<table class="bars">${c.top.map(t => `<tr><td>${esc(t.val)}</td><td>${fmt(t.k)}</td><td><span style="width:${100 * t.k / c.top[0].k}%"></span></td></tr>`).join('')}</table>`;
+  body += `<p class="dim">${fmt(s.dist)} distinct values, longest is ${fmt(s.maxlen)} characters${s.dist === p.n && !s.nulls ? ', every value unique' : ''}.</p>`;
+  const typeNote = c.target ? `mostly ${c.target === 'number' ? 'numbers' : 'dates'}` : KIND[c.kind];
+  return `<details><summary><b>${esc(c.name)}</b> ${typeNote}${view === 'clean' ? ` (${c.dtype.toLowerCase()})` : ''}, ${pct(s.nulls + s.ph, p.n)} missing, ${fmt(s.dist)} distinct ${c.bins ? spark(c.bins) : ''}</summary>${body}</details>`;
+}
+
+async function render() {
+  const p = view === 'clean' ? C : P;
+  const cells = p.n * p.cols.length, miss = p.cols.reduce((a, c) => a + c.s.nulls + c.s.ph, 0);
+  $('#summary').innerHTML = view === 'clean'
+    ? `<b>Cleaned</b>: ${fmt(p.n)} rows and ${p.cols.length} columns (original had ${fmt(P.n)} and ${P.cols.length}). ${pct(miss, cells)} of cells empty.`
+    : `<b>${esc(P.file)}</b>: ${fmt(p.n)} rows, ${p.cols.length} columns, ${size(P.bytes)}. Checked in ${(P.ms / 1000).toFixed(1)} s. ${pct(miss, cells)} of cells empty.`;
+  $('#cols').innerHTML = p.cols.map(c => colHTML(c, p)).join('');
+  $('#dlcsv').textContent = `Download ${view === 'clean' ? 'cleaned' : 'original'} CSV`;
+  $('#dlpq').textContent = `Download ${view === 'clean' ? 'cleaned' : 'original'} Parquet`;
+  buildPresets(p);
+  $('#report').hidden = false;
+  await correlations(p);
+  await preview(p);
+}
+
+async function correlations(p) {
+  const nc = p.cols.filter(c => c.isNum && !c.constant).slice(0, 10);
+  $('#corrbox').hidden = nc.length < 2;
+  if (nc.length < 2) return;
+  const pairs = nc.flatMap((_, i) => nc.slice(i + 1).map((_, k) => [i, i + 1 + k]));
+  const [r] = await rows(`SELECT ${pairs.map(([i, j]) => `corr(x${i}, x${j}) AS c${i}_${j}`).join(', ')}
+    FROM (SELECT ${nc.map((c, i) => `${c.X(ref(c))} AS x${i}`).join(', ')} FROM ${p.table})`);
+  const cell = (i, j) => {
+    if (i === j) return '<td class="num">1.00</td>';
+    const v = r[`c${Math.min(i, j)}_${Math.max(i, j)}`];
+    if (v == null || Number.isNaN(v)) return '<td></td>';
+    return `<td class="num" style="background: color-mix(in srgb, ${v > 0 ? '#7fb08a' : '#d27a90'} ${Math.round(Math.abs(v) * 55)}%, transparent)">${v.toFixed(2)}</td>`;
+  };
+  $('#corr').innerHTML = `<table><tr><th></th>${nc.map(c => `<th class="num">${esc(c.name)}</th>`).join('')}</tr>${nc.map((c, i) =>
+    `<tr><th>${esc(c.name)}</th>${nc.map((_, j) => cell(i, j)).join('')}</tr>`).join('')}</table>`;
+}
+
+const td = v => {
+  if (v == null) return '<td class="null">empty</td>';
+  const flag = v !== v.trim() || PH.includes(v.trim().toLowerCase());
+  return `<td${flag ? ' class="flag"' : ''} title="${esc(v)}">${esc(v)}</td>`;
+};
+
+async function preview(p) {
+  const r = await rows(`SELECT ${p.cols.map(c => `${q(c.name)}::VARCHAR AS ${q(c.name)}`).join(', ')} FROM ${p.table} LIMIT 100`);
+  $('#preview').innerHTML = `<table><tr>${p.cols.map(c => `<th>${esc(c.name)}</th>`).join('')}</tr>${r.map(row =>
+    `<tr>${p.cols.map(c => td(row[c.name])).join('')}</tr>`).join('')}</table>`;
+}
+
+// ---------------------------------------------------------------- sql console + downloads
+
+function show(v, type) {
+  if (v == null) return null;
+  const ty = String(type);
+  if (/^Date/.test(ty)) return new Date(Number(v)).toISOString().slice(0, 10);
+  if (/^Timestamp/.test(ty)) return new Date(Number(v)).toISOString().replace('T', ' ').slice(0, 19);
+  if (typeof v === 'object') return JSON.stringify(v.toJSON ? v.toJSON() : v, (k, x) => typeof x === 'bigint' ? String(x) : x);
+  return String(v);
+}
+
+async function runSQL() {
+  const sql = $('#sql').value.trim();
+  if (!sql || !conn) return;
+  const t0 = performance.now();
+  try {
+    const t = await conn.query(sql), fields = t.schema.fields, n = t.numRows, lim = Math.min(n, 500);
+    const isNumField = f => /^(Int|Uint|Float|Decimal|Double)/i.test(String(f.type));
+    let h = `<p class="dim" style="padding: .6rem .85rem; margin: 0; border-bottom: 1px solid var(--border);">${fmt(n)} rows in ${Math.round(performance.now() - t0)} ms${n > lim ? ', showing the first 500' : ''}.</p>`;
+    h += `<table><tr>${fields.map(f => `<th${isNumField(f) ? ' class="num"' : ''}>${esc(f.name)}</th>`).join('')}</tr>`;
+    for (let i = 0; i < lim; i++) {
+      const r = t.get(i);
+      h += `<tr>${fields.map(f => {
+        const val = show(r[f.name], f.type);
+        if (val == null) return '<td class="null">empty</td>';
+        const numCls = isNumField(f) ? 'num' : '';
+        const flagCls = val !== val.trim() || PH.includes(val.trim().toLowerCase()) ? 'flag' : '';
+        const cls = [numCls, flagCls].filter(Boolean).join(' ');
+        return `<td${cls ? ` class="${cls}"` : ''} title="${esc(val)}">${esc(val)}</td>`;
+      }).join('')}</tr>`;
+    }
+    $('#out').innerHTML = h + '</table>';
+    $('#out').hidden = false;
+  } catch (e) {
+    $('#out').innerHTML = `<p class="err" style="padding: .7rem .85rem; margin: 0;">${esc(e.message)}</p>`;
+    $('#out').hidden = false;
+  }
+}
+
+async function download(kind) {
+  const out = `out.${kind}`;
+  await conn.query(`COPY ${view} TO ${lit(out)} (FORMAT ${kind === 'csv' ? 'csv, HEADER' : 'parquet'})`);
+  const buf = await db.copyFileToBuffer(out);
+  await db.dropFile(out);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([buf], { type: kind === 'csv' ? 'text/csv' : 'application/octet-stream' }));
+  a.download = `${fileBase}${view === 'clean' ? '_clean' : ''}.${kind}`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ---------------------------------------------------------------- sample
+
+// a small orders file with the usual mess baked in. seeded, so the self-check knows what to expect
+function sample() {
+  let seed = 7;
+  const r = () => (seed = seed * 16807 % 2147483647) / 2147483647, pick = a => a[Math.floor(r() * a.length)];
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const people = ['Ava Brooks', 'Liam Chen', 'Mia Patel', 'Noah Garcia', 'Emma Davis', 'Lucas Kim', 'Zoe Martin', 'Ethan Ross'];
+  const regions = ['Texas', 'Texas', 'texas', 'TEXAS', 'Oklahoma', 'New Mexico', 'new mexico', 'Colorado', 'N/A'];
+  const out = [['order_id', 'Order Date', 'Customer', 'Region', 'Amount', 'Qty', 'Shipped', 'Zip', 'Notes', 'Currency']];
+  for (let i = 1; i <= 300; i++) {
+    const d = new Date(Date.UTC(2024, 0, 1) + Math.floor(r() * 365) * 864e5);
+    const [y, m, dd] = [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()];
+    const amt = i === 137 ? 99999 : Math.round(r() * 50000) / 100;
+    out.push([1000 + i,
+      pick([d.toISOString().slice(0, 10), `${m}/${dd}/${y}`, `${MON[m - 1]} ${dd}, ${y}`]),
+      pick(people) + (r() < .1 ? '  ' : ''), pick(regions),
+      r() < .5 ? '$' + amt.toLocaleString('en-US', { minimumFractionDigits: 2 }) : amt.toFixed(2),
+      r() < .05 ? '-' : 1 + Math.floor(r() * 5), pick(['yes', 'no', 'Yes', 'no']),
+      String(Math.floor(r() * 99999)).padStart(5, '0'), r() < .1 ? 'gift wrap' : '', 'USD']);
+  }
+  for (const k of [5, 40, 77, 150, 151, 260]) out.push(out[k]);
+  out.splice(100, 0, Array(10).fill(''));
+  out.splice(200, 0, Array(10).fill(''));
+  return out.map(row => row.map(v => /[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n') + '\n';
+}
+
+// ---------------------------------------------------------------- wiring
+
+$('#file').onchange = e => { const f = e.target.files[0]; if (f) load(f.name, f, f.size); e.target.value = ''; };
+document.ondragover = e => { e.preventDefault(); document.body.classList.add('drag'); };
+document.ondragleave = e => { if (!e.relatedTarget) document.body.classList.remove('drag'); };
+document.ondrop = e => { e.preventDefault(); document.body.classList.remove('drag'); const f = e.dataTransfer.files[0]; if (f) load(f.name, f, f.size); };
+$('#sample').onclick = () => { const t = sample(); load('orders_sample.csv', t, t.length); };
+$('#fix').onclick = applyFixes;
+$('#run').onclick = runSQL;
+$('#sql').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runSQL(); } };
+$('#copy').onclick = async () => {
+  await navigator.clipboard.writeText($('#fixsql').textContent);
+  const btn = $('#copy');
+  btn.textContent = 'Copied';
+  setTimeout(() => { btn.textContent = 'Copy SQL'; }, 1500);
+};
+$('#dlcsv').onclick = () => download('csv');
+$('#dlpq').onclick = () => download('parquet');
+document.querySelectorAll('[name=view]').forEach(el => el.onchange = () => { view = el.value; render(); });
+document.addEventListener('click', e => {
+  const sql = e.target.dataset?.sql;
+  if (!sql) return;
+  $('#sql').value = sql;
+  runSQL();
+  $('#sqlbox').scrollIntoView({ behavior: 'smooth' });
+});
+
+// warm the engine up while the visitor finds a file
+engine().catch(e => status(`<span class="err">Couldn't load the engine from cdn.jsdelivr.net (${esc(e.message)}). An ad blocker or no connection?</span>`));
+
+// self-check: open /csv/?selftest and read the tab title
+if (location.search.includes('selftest')) (async () => {
+  const fail = [], ok = (c, m) => c || fail.push(m);
+  try {
+    const t = sample();
+    await load('orders_sample.csv', t, t.length);
+    if (!P) throw new Error($('#status').textContent);
+    const by = n => P.cols.find(c => c.name === n);
+    ok(P.n === 308 && P.empty === 2 && P.dupes === 6, `rows ${P.n} empty ${P.empty} dupes ${P.dupes}`);
+    for (const [n, k] of [['order_id', 'integer'], ['Order Date', 'date'], ['Customer', 'text'], ['Region', 'text'], ['Amount', 'number'],
+      ['Qty', 'integer'], ['Shipped', 'boolean'], ['Zip', 'code']]) ok(by(n)?.kind === k, `${n} is ${by(n)?.kind}`);
+    ok(by('Customer').s.ws > 0 && by('Region').s.ph > 0 && by('Qty').s.ph > 0, 'spaces/stand-ins');
+    ok(by('Region').variants, 'variants'); ok(by('Amount').outl >= 1, 'outlier'); ok(by('Currency').constant, 'constant');
+    await applyFixes();
+    if (!C) throw new Error($('#status').textContent);
+    const [r] = await rows(`SELECT count(*) AS n, count(DISTINCT "Region") AS reg, count(DISTINCT "Customer") AS cust FROM clean`);
+    ok(r.n === 300 && r.reg === 4 && r.cust === 8, `clean rows ${r.n} regions ${r.reg} customers ${r.cust}`);
+    const ty = Object.fromEntries(C.cols.map(c => [c.name, c.dtype]));
+    ok(ty.Amount === 'DOUBLE' && ty['Order Date'] === 'DATE' && ty.Shipped === 'BOOLEAN' && ty.Zip === 'VARCHAR' && ty.Qty === 'BIGINT', 'types ' + JSON.stringify(ty));
+    const left = issuesOf(C).filter(i => i.fix && !['dropcols', 'names'].includes(i.fix));
+    ok(!left.length, 'left: ' + left.map(i => i.text).join(' | '));
+    const presetBtns = [...document.querySelectorAll('#presets button[data-sql]')];
+    ok(presetBtns.length === 3, `expected 3 presets, got ${presetBtns.length}`);
+    presetBtns[0].click();
+    await new Promise(r => setTimeout(r, 400));
+    ok(!$('#out').hidden && !$('#out .err'), 'preset query failed');
+  } catch (e) { fail.push(e.message); }
+  document.title = fail.length ? 'SELFTEST FAIL: ' + fail.join('; ') : 'SELFTEST PASS';
+})();
+</script>
+</body>
+</html>
