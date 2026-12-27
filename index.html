@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CSV checker | Levi Ford</title>
 <meta name="description" content="Drop in a CSV, get a quality report, fix issues in one click, query with DuckDB SQL, and export clean CSV or Parquet. Runs entirely in your browser.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171a1d'/%3E%3Crect x='6' y='6' width='9' height='20' rx='2' fill='%23efeae1'/%3E%3Crect x='17' y='6' width='9' height='9' rx='2' fill='%23d49b4b'/%3E%3Crect x='17' y='17' width='9' height='9' rx='2' fill='%237fb08a'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffffff'/%3E%3Ccircle cx='12' cy='13' r='7' fill='%23366acc' fill-opacity='.85'/%3E%3Ccircle cx='20' cy='14' r='6' fill='%23d65670' fill-opacity='.82'/%3E%3Ccircle cx='16' cy='21' r='6' fill='%23d89830' fill-opacity='.82'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -39,30 +39,30 @@
   html[data-patch="coral"] { --accent: #e8738b; --accent-ink: #200a10; --accent-hover: #ef869b; }
 
   html[data-theme="light"] {
-    --bg: #f3f1ec;
-    --bg-top: #faf8f4;
+    --bg: #ffffff;
+    --bg-top: #ffffff;
     --surface: #ffffff;
-    --surface-raised: #f7f5f0;
-    --well: #ece9e2;
-    --ink: #181b1e;
-    --muted: #5d646b;
-    --border: rgba(24, 27, 30, 0.09);
-    --border-strong: rgba(24, 27, 30, 0.18);
-    --lip: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-    --shadow-sm: 0 2px 8px -2px rgba(24, 27, 30, 0.08);
-    --shadow-md: 0 16px 36px -14px rgba(24, 27, 30, 0.13);
-    --accent: #2d62c4;
+    --surface-raised: #f8f8f6;
+    --well: #f5f5f2;
+    --ink: #111316;
+    --muted: #565c66;
+    --border: rgba(17, 19, 22, 0.09);
+    --border-strong: rgba(17, 19, 22, 0.17);
+    --lip: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    --shadow-sm: 0 2px 8px -2px rgba(17, 19, 22, 0.07), 0 1px 2px rgba(17, 19, 22, 0.04);
+    --shadow-md: 0 20px 50px -28px rgba(17, 19, 22, 0.15), 0 4px 14px -6px rgba(17, 19, 22, 0.06);
+    --accent: #366acc;
     --accent-ink: #ffffff;
-    --accent-hover: #2452a6;
-    --sage: #257a49;
-    --flag-bg: rgba(212, 155, 75, 0.22);
-    --flag-ink: #3c2604;
-    --err: #c43b59;
+    --accent-hover: #2956b0;
+    --sage: #2d9a69;
+    --flag-bg: rgba(216, 152, 48, 0.18);
+    --flag-ink: #5a3a05;
+    --err: #d65670;
     color-scheme: light;
   }
-  html[data-theme="light"][data-patch="ochre"] { --accent: #b87616; --accent-hover: #9c6210; }
-  html[data-theme="light"][data-patch="sage"]  { --accent: #257a49; --accent-hover: #1e663c; }
-  html[data-theme="light"][data-patch="coral"] { --accent: #c43b59; --accent-hover: #a9304b; }
+  html[data-theme="light"][data-patch="ochre"] { --accent: #c48420; --accent-hover: #a66f18; }
+  html[data-theme="light"][data-patch="sage"]  { --accent: #2d9a69; --accent-hover: #227c54; }
+  html[data-theme="light"][data-patch="coral"] { --accent: #d65670; --accent-hover: #b8425a; }
 
   *, *::before, *::after { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
@@ -77,22 +77,11 @@
   ::selection { background: rgba(212, 155, 75, 0.34); color: var(--ink); }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  .grain {
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 99;
-    opacity: 0.028;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
-  }
-
   .topbar-wrap {
     position: sticky;
     top: 0;
     z-index: 20;
-    background: color-mix(in srgb, var(--bg) 82%, transparent);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    background: var(--bg);
     border-bottom: 1px solid var(--border);
   }
   .topbar {
@@ -375,14 +364,13 @@
 </style>
 </head>
 <body>
-<div class="grain" aria-hidden="true"></div>
-
 <div class="topbar-wrap">
   <nav class="topbar" aria-label="Primary">
     <a href="https://leviford.dev/">← Levi Ford</a>
     <div class="topbar-right">
+      <a href="https://leviford.dev/guardrails/">AI guardrails</a>
       <a href="https://github.com/waypastcooked/csv-checker" rel="noopener">Source on GitHub</a>
-      <button id="theme-toggle" type="button" class="theme-btn" aria-label="Switch Darkroom or Paper theme">Paper mode</button>
+      <button id="theme-toggle" type="button" class="theme-btn" aria-label="Switch Darkroom or Paper theme">Darkroom</button>
     </div>
   </nav>
 </div>
